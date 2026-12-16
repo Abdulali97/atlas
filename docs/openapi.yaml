@@ -1,0 +1,907 @@
+openapi: 3.1.0
+info:
+  title: ATLAS API
+  version: 1.0.0
+  description: >
+    Multi-tenant infrastructure & field operations platform. Cookie-session auth
+    with a CSRF header on all mutations; strict zod validation; org-scoped data;
+    SSE realtime at /api/stream. See docs/api.md for conventions and docs/security.md
+    for the trust model.
+  license:
+    name: UNLICENSED
+servers:
+  - url: http://127.0.0.1:3000
+    description: local single-process deployment
+tags:
+  - name: auth
+  - name: org
+  - name: assets
+  - name: incidents
+  - name: workorders
+  - name: inventory
+  - name: sla
+  - name: admin
+  - name: audit
+  - name: analytics
+  - name: realtime
+security:
+  - cookieAuth: []
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: atlas_session
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: x-csrf-token
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 20 }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, maxLength: 128 }
+      description: >
+        Replay protection. Same key + same body replays the original response;
+        same key + different body is rejected with 409.
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code: { type: string, description: machine-readable code, e.g. conflict }
+            message: { type: string }
+            requestId: { type: string, description: correlates with server logs and audit }
+            details: {}
+    Page:
+      type: object
+      required: [rows, total]
+      properties:
+        rows: { type: array, items: {} }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+  responses:
+    BadRequest:
+      description: validation failure (unknown fields included)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: missing or expired session
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: authenticated but lacking permission, or CSRF mismatch
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: unknown id, or id belonging to another organization (never leaks existence)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: state machine rejection, stale version, idempotency-key reuse, invariant violation
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: login rate-limit window exhausted
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+paths:
+  /api/auth/register:
+    post:
+      tags: [auth]
+      summary: create the first organization and admin (public, rate limited)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orgName, name, email, password]
+              properties:
+                orgName: { type: string }
+                name: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 10 }
+      responses:
+        '201': { description: session created; returns csrfToken }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/auth/login:
+    post:
+      tags: [auth]
+      summary: sign in (public, rate limited per IP+email window)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200': { description: session cookie set; body carries csrfToken and profile }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      summary: destroy the current session
+      responses:
+        '200': { description: cookie cleared }
+  /api/auth/me:
+    get:
+      tags: [auth]
+      summary: current profile, orgs, active org and effective permissions
+      responses:
+        '200': { description: profile }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/switch-org:
+    post:
+      tags: [auth]
+      summary: change the active org on this session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orgId]
+              properties: { orgId: { type: string } }
+      responses:
+        '200': { description: session rebound to the org }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/auth/password:
+    put:
+      tags: [auth]
+      summary: change own password (current password required; audited)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string }
+                newPassword: { type: string, minLength: 10 }
+      responses:
+        '200': { description: password changed }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/permissions:
+    get:
+      tags: [auth]
+      summary: effective permission list for the active role
+      responses:
+        '200': { description: permissions }
+  /api/regions:
+    get:
+      tags: [org]
+      summary: list regions (bare array)
+      responses:
+        '200': { description: array of regions }
+    post:
+      tags: [org]
+      summary: create region (org:write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { name: { type: string }, code: { type: string } } }
+      responses:
+        '201': { description: created }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/sites:
+    get:
+      tags: [org]
+      summary: list sites (bare array)
+      responses:
+        '200': { description: array of sites }
+    post:
+      tags: [org]
+      summary: create site (org:write)
+      responses:
+        '201': { description: created }
+  /api/buildings:
+    get:
+      tags: [org]
+      summary: list buildings (bare array)
+      responses:
+        '200': { description: array of buildings }
+    post:
+      tags: [org]
+      summary: create building (org:write)
+      responses:
+        '201': { description: created }
+  /api/warehouses:
+    get:
+      tags: [org]
+      summary: list warehouses (bare array)
+      responses:
+        '200': { description: array of warehouses }
+    post:
+      tags: [org]
+      summary: create warehouse (org:write / inventory:write)
+      responses:
+        '201': { description: created }
+  /api/assets:
+    get:
+      tags: [assets]
+      summary: 'list assets (paginated; filters: siteId, buildingId, status, category, search)'
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: page of assets
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Page' }
+    post:
+      tags: [assets]
+      summary: create asset (assets:write)
+      responses:
+        '201': { description: created }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/assets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [assets]
+      summary: asset detail (assets:read)
+      responses:
+        '200': { description: asset }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [assets]
+      summary: update whitelisted asset fields (assets:write)
+      responses:
+        '200': { description: updated }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [assets]
+      summary: delete asset (assets:write); dependencies removed with it
+      responses:
+        '200': { description: deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/assets/{id}/graph:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [assets]
+      summary: dependency subgraph around the asset (cycle-safe DFS result)
+      responses:
+        '200': { description: nodes + edges }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/assets/{id}/dependencies:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [assets]
+      summary: add dependency edge (assets:write); rejected if it would create a cycle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dependsOnId]
+              properties: { dependsOnId: { type: string } }
+      responses:
+        '201': { description: edge created }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [assets]
+      summary: remove dependency edge
+      responses:
+        '200': { description: edge removed }
+  /api/assets/{id}/maintenance:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [assets]
+      summary: log a maintenance record (assets:write)
+      responses:
+        '201': { description: record created }
+  /api/incidents:
+    get:
+      tags: [incidents]
+      summary: 'list incidents (paginated; filters: status, severity, search)'
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: page of incidents
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Page' }
+    post:
+      tags: [incidents]
+      summary: report an incident (incidents:write); deterministic dedupe flags duplicates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, severity]
+              properties:
+                title: { type: string, minLength: 3, maxLength: 300 }
+                description: { type: string }
+                severity: { type: string, enum: [sev1, sev2, sev3, sev4] }
+                assetId: { type: string, nullable: true }
+                siteId: { type: string, nullable: true }
+      responses:
+        '201': { description: incident created }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/incidents/summary:
+    get:
+      tags: [incidents]
+      summary: counts by status and severity for KPI tiles
+      responses:
+        '200': { description: summary }
+  /api/incidents/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [incidents]
+      summary: incident detail with timeline, linked work orders and SLA clocks
+      responses:
+        '200': { description: detail }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [incidents]
+      summary: update whitelisted fields (incidents:triage)
+      responses:
+        '200': { description: updated }
+  /api/incidents/{id}/transitions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [incidents]
+      summary: >
+        state-machine transition. Legal edges: open→acknowledged|investigating,
+        acknowledged→investigating|mitigated, investigating→mitigated,
+        mitigated→resolved|investigating, resolved→closed|open, closed→open.
+        Reopen requires a justification note; resolve requires a resolution summary.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to: { type: string, enum: [open, acknowledged, investigating, mitigated, resolved, closed] }
+                note: { type: string }
+                resolutionSummary: { type: string }
+      responses:
+        '200': { description: transitioned }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/incidents/{id}/comments:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [incidents]
+      summary: append a timeline comment
+      responses:
+        '201': { description: comment added }
+  /api/incidents/{id}/assign:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [incidents]
+      summary: set or clear the owner (incidents:triage)
+      responses:
+        '200': { description: owner set }
+  /api/incidents/{id}/escalations:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [incidents]
+      summary: set escalation level 0–3 (reason required above 0)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [level, reason]
+              properties:
+                level: { type: integer, minimum: 0, maximum: 3 }
+                reason: { type: string }
+      responses:
+        '200': { description: escalation applied }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/incidents/{id}/work-orders:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [incidents]
+      summary: create a work order linked to this incident (workorders:write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, minLength: 3, maxLength: 300 }
+                description: { type: string }
+                priority: { type: string, enum: [low, medium, high, urgent], default: medium }
+                assetId: { type: string, nullable: true }
+                dueAt: { type: integer, nullable: true }
+                checklist: { type: array, items: { type: string }, maxItems: 50 }
+                requiredSkills: { type: array, items: { type: string }, maxItems: 10 }
+                assigneeId: { type: string, nullable: true }
+      responses:
+        '201': { description: work order created }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/work-orders:
+    get:
+      tags: [workorders]
+      summary: list work orders (paginated; engineers see only their own)
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: page of work orders
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Page' }
+    post:
+      tags: [workorders]
+      summary: create a standalone work order (workorders:write)
+      responses:
+        '201': { description: created }
+  /api/work-orders/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [workorders]
+      summary: detail incl. checklist, evidence, reservations, history
+      responses:
+        '200': { description: detail }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [workorders]
+      summary: update scheduling/whitelisted fields (workorders:write)
+      responses:
+        '200': { description: updated }
+  /api/work-orders/{id}/transitions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [workorders]
+      summary: >
+        state-machine transition with optimistic concurrency (optional version;
+        stale → 409) and separation of duties (assignee cannot approve/reject own
+        work; engineers move only their own).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to: { type: string, enum: [draft, assigned, scheduled, in_progress, completed, approved, rejected, cancelled] }
+                version: { type: integer }
+                assigneeId: { type: string }
+                note: { type: string }
+                completionNotes: { type: string }
+                rejectionReason: { type: string }
+                cancellationReason: { type: string }
+      responses:
+        '200': { description: transitioned }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/work-orders/{id}/assign:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [workorders]
+      summary: assign or reassign engineer (workorders:assign)
+      responses:
+        '200': { description: assigned }
+  /api/work-orders/{id}/recommendations:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [workorders]
+      summary: deterministic scored engineer candidates with explicit factor points
+      responses:
+        '200': { description: ranked candidates }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/work-orders/{id}/checklist:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [workorders]
+      summary: add a checklist step (workorders:execute)
+      responses:
+        '201': { description: step added }
+  /api/work-orders/{id}/checklist/{itemId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: itemId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [workorders]
+      summary: tick/untick a step (workorders:execute)
+      responses:
+        '200': { description: updated }
+    delete:
+      tags: [workorders]
+      summary: remove a step (workorders:execute)
+      responses:
+        '200': { description: removed }
+  /api/work-orders/{id}/evidence:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [workorders]
+      summary: attach evidence (photo/document/note) (workorders:execute)
+      responses:
+        '201': { description: evidence attached }
+  /api/work-orders/{id}/reservations:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [workorders]
+      summary: reserve stock for this work order (inventory:write, idempotency-keyed)
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lines]
+              properties:
+                lines:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [warehouseId, productId, qty]
+                    properties:
+                      warehouseId: { type: string }
+                      productId: { type: string }
+                      qty: { type: integer, minimum: 1 }
+      responses:
+        '201': { description: reservations active }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/products:
+    get:
+      tags: [inventory]
+      summary: list products (paginated)
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: page of products
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Page' }
+    post:
+      tags: [inventory]
+      summary: create product (inventory:write)
+      responses:
+        '201': { description: created }
+  /api/stock:
+    get:
+      tags: [inventory]
+      summary: stock levels (on_hand, reserved, available) per warehouse+product
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: page of stock rows
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Page' }
+  /api/stock/movements:
+    get:
+      tags: [inventory]
+      summary: 'immutable movement ledger (filters: kind, warehouseId, productId, transferId)'
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: page of movements
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Page' }
+  /api/stock/receipts:
+    post:
+      tags: [inventory]
+      summary: receive stock (inventory:write, idempotency-keyed)
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '201': { description: receipt booked; ledger row written }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/stock/adjustments:
+    post:
+      tags: [inventory]
+      summary: adjust stock with reason (inventory:write, idempotency-keyed, audited)
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '201': { description: adjustment booked }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/stock/transfers:
+    post:
+      tags: [inventory]
+      summary: atomic two-warehouse transfer (inventory:transfer, idempotency-keyed)
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '201': { description: transfer booked; paired ledger rows share transferId }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/inventory/alerts:
+    get:
+      tags: [inventory]
+      summary: low-stock and over-reservation alerts
+      responses:
+        '200': { description: '{low_stock, alerts}' }
+  /api/inventory/scan:
+    post:
+      tags: [inventory]
+      summary: recompute stock alerts now (inventory:write)
+      responses:
+        '200': { description: scan complete }
+  /api/reservations:
+    get:
+      tags: [inventory]
+      summary: 'reservations (filters: status, workOrderId)'
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: page of reservations
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Page' }
+  /api/reservations/{reservationId}/consume:
+    parameters:
+      - { name: reservationId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [inventory]
+      summary: consume an active reservation when work completes (status-guarded, idempotency-keyed)
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '200': { description: consumed }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/reservations/{reservationId}/release:
+    parameters:
+      - { name: reservationId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [inventory]
+      summary: release an active reservation (status-guarded, idempotency-keyed)
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '200': { description: released }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/sla/board:
+    get:
+      tags: [sla]
+      summary: SLA watchlist buckets with stats
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200': { description: '{rows, total, limit, offset, stats}' }
+  /api/sla/incidents/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [sla]
+      summary: SLA clocks (ack/resolve) for one incident, incl. pause state
+      responses:
+        '200': { description: SLA row }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/admin/sla-policies/{severity}:
+    parameters:
+      - { name: severity, in: path, required: true, schema: { type: string, enum: [sev1, sev2, sev3, sev4] } }
+    get:
+      tags: [sla]
+      summary: policy for a severity (users:read)
+      responses:
+        '200': { description: policy }
+    put:
+      tags: [sla]
+      summary: upsert policy (sla:write)
+      responses:
+        '200': { description: policy saved }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/overview:
+    get:
+      tags: [admin]
+      summary: org counters for the admin screen (users:read)
+      responses:
+        '200': { description: overview }
+  /api/admin/users:
+    get:
+      tags: [admin]
+      summary: members of the active org (bare array, users:read)
+      responses:
+        '200': { description: array of members }
+    post:
+      tags: [admin]
+      summary: invite a member (users:write; password policy enforced)
+      responses:
+        '201': { description: member created }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/admin/users/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [admin]
+      summary: disable/enable (revokes sessions) or change role (users:write)
+      responses:
+        '200': { description: updated }
+  /api/admin/users/{id}/membership:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [admin]
+      summary: remove the member from this org (users:write)
+      responses:
+        '200': { description: membership removed }
+  /api/admin/users/{id}/availability:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      summary: weekly availability pattern (bare array of {weekday, available})
+      responses:
+        '200': { description: pattern }
+    put:
+      tags: [admin]
+      summary: replace the weekly pattern (users:write)
+      responses:
+        '200': { description: saved }
+  /api/admin/users/{id}/time-off:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [admin]
+      summary: absence windows (bare array)
+      responses:
+        '200': { description: time off }
+    post:
+      tags: [admin]
+      summary: book time off (users:write)
+      responses:
+        '201': { description: booked }
+  /api/admin/users/{id}/skills:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [admin]
+      summary: replace the member's skill levels (users:write)
+      responses:
+        '200': { description: saved }
+  /api/admin/skills:
+    get:
+      tags: [admin]
+      summary: skill catalog (bare array)
+      responses:
+        '200': { description: skills }
+    post:
+      tags: [admin]
+      summary: add a skill (users:write)
+      responses:
+        '201': { description: created }
+  /api/admin/sessions:
+    delete:
+      tags: [admin]
+      summary: revoke a user's sessions (users:write; body {userId})
+      responses:
+        '200': { description: sessions revoked }
+  /api/admin/jobs:
+    get:
+      tags: [admin]
+      summary: durable job queue health — {stats, dead, recent} (users:read)
+      responses:
+        '200': { description: queue state }
+  /api/audit:
+    get:
+      tags: [audit]
+      summary: audit events, paginated, filterable (audit:read)
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: page of audit events
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Page' }
+  /api/audit/actions:
+    get:
+      tags: [audit]
+      summary: distinct action names for filter dropdowns (audit:read)
+      responses:
+        '200': { description: action names }
+  /api/audit/export.csv:
+    get:
+      tags: [audit]
+      summary: audit CSV export, same filters as the list (audit:read)
+      responses:
+        '200':
+          description: text/csv download
+          content:
+            text/csv:
+              schema: { type: string }
+  /api/analytics/overview:
+    get:
+      tags: [analytics]
+      summary: full metric bundle for the dashboard (analytics:read)
+      responses:
+        '200': { description: overview bundle, see docs/analytics.md }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/analytics/export.csv:
+    get:
+      tags: [analytics]
+      summary: single-metric CSV export (analytics:read)
+      parameters:
+        - name: metric
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [open_incidents, mta, mttr, sla, backlog, engineers, inventory, assets, trend]
+      responses:
+        '200':
+          description: text/csv download
+          content:
+            text/csv:
+              schema: { type: string }
+  /api/stream:
+    get:
+      tags: [realtime]
+      summary: Server-Sent Events; org- and permission-scoped event fan-out
+      responses:
+        '200':
+          description: text/event-stream
+          content:
+            text/event-stream:
+              schema: { type: string }
