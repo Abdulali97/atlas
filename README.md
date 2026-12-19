@@ -78,7 +78,8 @@ Later checks held up the hardest parts. Two competing requests for the last spar
 One Node.js process serves the API and the interface. SQLite holds the data, the background job queue and the audit log, so queued jobs are stored with the data rather than in memory. Writes that mustn’t race take SQLite’s write lock up front (`BEGIN IMMEDIATE`), and deadline logic reads a clock that tests can move forward.
 
 ```mermaid
-flowchart LR
+flowchart TB
+  accTitle: ATLAS runs as one Node.js process with a single SQLite database
   B[Browser: React interface] -->|HTTP with a CSRF token| A[Fastify API: sessions, roles, validation]
   A --> S[Services and state machines]
   C[Movable clock] --> S
