@@ -2,22 +2,27 @@
   <img src="docs/icon.svg" width="84" alt="">
 </p>
 
-<h1 align="center">ATLAS</h1>
-<p align="center"><strong>A field operations platform that a local coding agent built from one brief.</strong></p>
+<h1 align="center">ATLAS: a test build by a local Qwen model</h1>
+<p align="center"><strong>A field operations platform that Qwen4-35B-A3B wrote from a first-attempt brief on one 16 GB GPU.<br>Research output from a local AI coding benchmark, kept exactly as the model delivered it.</strong></p>
 <p align="center">
+  <a href="#about-this-test"><img src="https://img.shields.io/badge/status-research%20test-c2410c" alt="Status: research test"></a>
   <a href="https://github.com/Abdulali97/atlas/actions/workflows/test.yml"><img src="https://github.com/Abdulali97/atlas/actions/workflows/test.yml/badge.svg?branch=main" alt="Type checks, tests and browser checks"></a>
-  <img src="https://img.shields.io/badge/Node.js-24%2B-e8a33d" alt="Node.js 24 or newer">
   <img src="https://img.shields.io/badge/written%20by-Qwen4--35B--A3B-e8a33d" alt="Written by Qwen4-35B-A3B">
   <img src="https://img.shields.io/badge/ran%20on-16%20GB%20GPU-e8a33d" alt="Ran on a 16 GB GPU">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3b82f6" alt="MIT license"></a>
 </p>
+
+> [!IMPORTANT]
+> **This is a test, not a product.** ATLAS is one result of a benchmark on how far a local coding agent can get on a single consumer GPU. The model wrote it in one session, and the code is kept exactly as delivered: nobody has fixed or hardened it, and the [known issues](#known-issues) are still in it. Run it, read it and compare it, but don’t use it for real operations.
 
 ATLAS is a multi-tenant platform for organizations that maintain physical infrastructure. It tracks regions, sites and equipment, logs faults as incidents, dispatches engineers with work orders and reserves the spare parts they need. Every incident runs against acknowledgment and resolution deadlines, and every significant change lands in an audit log.
 
-**A local AI agent wrote all of it.** Qwen4-35B-A3B, an open-weight model, ran on one Radeon RX 9070 XT inside Claude Code and worked from a single brief of about 2,000 words for 5 hours 48 minutes. Apart from one nudge to carry on, four minutes in, nobody intervened. It chose the stack within the brief’s preferences, designed the schema and wrote the server, the React interface, 161 tests and the documentation. The application code here is exactly what it delivered.
+**A local model wrote all of it.** Qwen4-35B-A3B, an open-weight model, ran on one Radeon RX 9070 XT inside Claude Code and worked from a single brief of 2,045 words for 5 hours 48 minutes. Apart from one nudge to carry on, four minutes in, nobody intervened. It chose the stack within the brief’s preferences, designed the schema and wrote the server, the React interface, 161 tests and the documentation.
 
 <p align="center">
-  <a href="https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/"><strong>Read the story</strong></a> ·
+  <a href="https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/"><strong>Read the article</strong></a> ·
   <a href="docs/brief.md"><strong>Read the brief</strong></a> ·
+  <a href="#current-state"><strong>Current state</strong></a> ·
   <a href="#run-it-locally"><strong>Run it locally</strong></a> ·
   <a href="docs/tour.md"><strong>See all screens</strong></a> ·
   <a href="#known-issues"><strong>Known issues</strong></a>
@@ -30,15 +35,43 @@ ATLAS is a multi-tenant platform for organizations that maintain physical infras
   </picture>
 </a>
 
-## What it does
+## About this test
 
-- **Two companies, six roles.** Acme Facilities and Globex Energy share one server and never see each other’s data. Administrators, operations managers, dispatchers, engineers, inventory managers and read-only auditors each get their own permissions.
-- **Equipment.** Regions, sites, buildings and equipment, with dependencies between assets and a check that rejects loops.
-- **Incidents.** Six states from open to closed, reopening with a justification, duplicate detection, escalation and a timeline of every change.
-- **Work orders.** Checklists, evidence, approval by someone other than the assignee and protection against two people saving at once. Engineer suggestions come ranked, with reasons such as skills, region, workload, rota and leave.
-- **Spare parts.** Warehouses, a stock ledger, reservations and transfers that never take stock below zero, low-stock alerts and requests that are safe to retry.
-- **Deadlines.** Acknowledgment and resolution targets for each severity, paused while an incident is mitigated. Background jobs detect breaches and escalate, and they survive a restart.
-- **Records.** An audit entry for every significant change, operational metrics with CSV export, live updates and light and dark themes.
+This repository is one data point from a series of experiments on a single PC: a Radeon RX 9070 XT with 16 GB of video memory, a Ryzen 7 8700F and 32 GB of RAM. The first question was whether a useful coding agent could run on that hardware at all. Once one could, the question became how much it could build on its own. Each step below changed what was possible, with other models and settings tried in between.
+
+| Date | Setup | Result |
+| --- | --- | --- |
+| 2026-09-24 | Gemma 4 26B, Windows | A chat at 16.7 tokens a second, with RAM about 95% full |
+| 2026-10-25 | GPT-OSS 20B with Goose, Linux | Two commands, `pwd` and `ls` |
+| 2026-11-20 | Qwen3.8 Flash Next Coder, Strata | A long chat at about 53 tokens a second, but no agent |
+| 2026-12-14 | Qwen4, Ornith 1.5 and Inkling 2 | One portfolio page from each model |
+| 2026-12-15 | Qwen4 in Claude Code, with Strata | A page in about 25 minutes, then a counter app |
+| **2026-12-15** | **The same setup, one long session** | **ATLAS, this repository** |
+| 2026-12-17 | Three versions of Qwen4 | Three Kanban boards, each with bugs |
+
+**The brief is a first-attempt prompt.** It’s [published unchanged](docs/brief.md), exactly as the model received it, so the result shows what a first-draft specification gets from a local model rather than the best a tuned prompt could do. Anyone can give the same brief to another model, engine or harness and compare.
+
+The first two runs of the brief ended early. The second lasted about two hours at 13 tokens a second. For the third, a change to the memory settings raised generation to 29 tokens a second, and that run produced this repository.
+
+## Current state
+
+The application and its tests are exactly what the model delivered, tagged [`as-delivered`](https://github.com/Abdulali97/atlas/tree/as-delivered). Everything added since sits around the code, not in it: this README, which replaces the agent’s own, the brief, screenshots, figures, a license and a workflow that reruns the agent’s tests on every push.
+
+| Area | State | Tested by |
+| --- | --- | --- |
+| **Companies and roles** | Works in the demo | Only the agent’s own tenancy and permission tests |
+| **Equipment** | Works in the demo | No tests cover dependencies or the loop check |
+| **Incidents** | Works, but the timeline has four display faults | The agent’s state machine and lifecycle tests |
+| **Work orders** | Works, including ranked engineer suggestions | The agent’s lifecycle, version-conflict and scoring tests |
+| **Spare parts** | Works: a race for the last unit gave one reservation, kept after a restart | The agent’s tests and a later check |
+| **Deadlines** | Works: each severity accepts an acknowledgment exactly on its deadline | The agent’s tests and a later check |
+| **Overview** | Numbers and CSV export work, but 19 bars draw empty | Counts are tested, the drawn bars aren’t |
+| **Audit log** | Works, except one wrong “before” value | The agent’s tests cover incidents, not users |
+| **Live updates** | Implemented with server-sent events | Nothing |
+| **Themes** | Light and dark | The agent’s browser test switches them |
+| **Security** | Demo grade: scrypt passwords, CSRF tokens and a sign-in rate limit, but a hard-coded secret | The agent’s security and sign-in tests |
+
+The 161 tests and 32 browser checks all pass, which shows the code does what its author tested, not that it’s correct. Eleven of the browser checks record a pass as soon as the steps before them finish, without checking a result, and nothing measures the drawn charts or the live update stream. [The article](https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/#heading-nineteen-bars-zero-pixels) shows how the empty bars got past every test.
 
 ## Screens
 
@@ -58,7 +91,7 @@ All screenshots use the demo data and follow your GitHub theme. [Browse all 14 s
 
 ## How it was built
 
-ATLAS was the third attempt. The first two ended early. The agent kept its plan and milestones in [`PROGRESS.md`](PROGRESS.md), recovered from it after each context compaction and finished with all of its own tests passing.
+ATLAS came from the third run of the brief. The agent kept its plan and milestones in [`PROGRESS.md`](PROGRESS.md), recovered from it after each context compaction and finished with all of its own tests passing.
 
 | Part | The third ATLAS run |
 | --- | --- |
@@ -71,7 +104,46 @@ ATLAS was the third attempt. The first two ended early. The agent kept its plan 
 | **Tool calls** | 748: 319 shell commands, 267 edits, 114 file writes and 48 others |
 | **Result** | 99 files, about 14,300 lines of TypeScript, CSS and SQL, 161 tests and 32 browser checks |
 
-Later checks held up the hardest parts. Two competing requests for the last spare part produced exactly one reservation, and the same order still held it after a restart. Every severity accepted an acknowledgment exactly on its deadline and recorded a breach one millisecond later. They also found what the agent’s tests missed, listed under [Known issues](#known-issues). [The article](https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/) covers the session timeline, the inference performance and every check.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/agent-loop-dark.png">
+  <img src="docs/figures/agent-loop-light.png" alt="One turn of the agent loop in five steps: the brief, Claude Code, Strata and Qwen4, tools on the PC, and the final report. Claude Code sends each request with the active history to a local address instead of Anthropic’s API. Strata runs the model across the GPU, RAM and storage. Claude Code runs each tool the model asks for and adds the output, until the model stops asking and writes its summary.">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/figures/session-timeline-dark.png">
+  <img src="docs/figures/session-timeline-light.png" alt="A timeline of the session in minutes after the brief. Server and database work runs from minute 13.5 to 310.7 and automated tests from 97.3 to 325. Three summaries take 8.5, 3.7 and 3.4 minutes. The React interface runs from minute 232.9 to 322.7, after the second summary. Docs and the final report fill minutes 328.1 to 348.1. At minute 326 the model reviewed its own screenshots and decided the faint bars were fine.">
+</picture>
+
+<sub>Both figures come from [the article](https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/). Timeline spans run from the first to the last edit in each part of the project, so they overlap and include pauses.</sub>
+
+Later checks held up the hardest parts. Two competing requests for the last spare part produced exactly one reservation, and the same order still held it after a restart. Every severity accepted an acknowledgment exactly on its deadline and recorded a breach one millisecond later. They also found what the agent’s tests missed, listed under [Known issues](#known-issues). The article covers each part in depth:
+
+- [Building ATLAS from a single brief](https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/#heading-building-atlas-from-a-single-brief): what the brief asked for and how the session went
+- [Who got the last part?](https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/#heading-who-got-the-last-part): the race for the last spare part and the restart
+- [Nineteen bars, zero pixels](https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/#heading-nineteen-bars-zero-pixels): the empty bars, and the one CSS rule that fixes them
+- [An audit log that remembers the wrong thing](https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/#heading-an-audit-log-that-remembers-the-wrong-thing): the wrong “before” value
+- [The test that expired](https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/#heading-the-test-that-expired): checking every deadline to the millisecond
+- [What the compliance figure counts](https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/#heading-what-the-compliance-figure-counts): a metric that can turn red before anyone is late
+- [Prefix reuse and context compaction](https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/#heading-prefix-reuse-and-context-compaction): how the session carried on through three compactions
+- [Generation speed and memory placement](https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/#heading-generation-speed-and-memory-placement): the memory change behind 29 tokens a second
+- [Running Claude Code with a local model](https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/#heading-running-claude-code-with-a-local-model): the setup, if you want to repeat the test
+
+## What the agent saw
+
+The agent wrote its own browser test, walked one incident from report to closure in Chrome and saved 23 screenshots along the way. They’re [kept unchanged](docs/agent-screenshots.md), in the dark theme it tested, and two of the known issues are visible in them.
+
+<table>
+  <tr>
+    <td width="33%"><a href="docs/agent-screenshots.md#reporting-an-incident"><img src="docs/agent-screenshots/07-incident-mitigated.png" alt="The agent’s screenshot of incident INC-0017 after it was acknowledged, investigated and mitigated, with the resolution deadline paused"></a></td>
+    <td width="33%"><a href="docs/agent-screenshots.md#dispatching-a-work-order"><img src="docs/agent-screenshots/09-recommendations.png" alt="The agent’s screenshot of two engineers ranked by score for work order WO-0027, with the reasons behind each score"></a></td>
+    <td width="33%"><a href="docs/agent-screenshots.md#completing-the-work"><img src="docs/agent-screenshots/14-incident-resolved.png" alt="The agent’s screenshot of the resolved incident, whose timeline labels four work order changes as workorder created"></a></td>
+  </tr>
+  <tr>
+    <td><sub>The incident mitigated, with its resolution deadline paused</sub></td>
+    <td><sub>Engineers ranked, with the reason for every point</sub></td>
+    <td><sub>Resolved, with four “workorder created” entries for one creation</sub></td>
+  </tr>
+</table>
 
 ## How it fits together
 
@@ -146,7 +218,11 @@ The code is kept exactly as the agent delivered it, so these are unfixed. The ag
 
 - **Empty chart bars.** The backlog and availability bars on the overview are empty tracks. Each fill is an empty inline `span`, and CSS width doesn’t apply to inline elements. With `display: block`, all 19 bars draw at their intended width.
 - **A wrong “before” value.** When an administrator disables a user, the audit entry says the user was already disabled. In `src/routes/admin.ts` the handler reads the previous value after the update.
-- **“level undefined” in incident timelines.** The server records an escalation’s level as `to_level`, and `client/src/pages/IncidentDetail.tsx` reads `level`. This one was found while capturing the screenshots.
+- **A muddled incident timeline.** Four display faults, found while preparing this repository:
+  - Every status change of a linked work order is recorded as `workorder_created` in `src/routes/workorders.ts`, so starting, completing and approving all show as “workorder created”.
+  - Those entries link to “work order” without a number, because neither event stores one.
+  - The first entry prints its raw JSON payload, because `client/src/pages/IncidentDetail.tsx` has no label for `created` events.
+  - Escalations read “level undefined”: the server records the level as `to_level`, and the page reads `level`.
 - **What compliance counts.** Acknowledgment compliance divides timely acknowledgments by every tracked incident, including those still within their deadline, so it can drop before anyone is late. The brief doesn’t define the metric, so this is a choice rather than a bug.
 - **Not production software.** The cookie-signing secret is hard-coded in `src/app.ts`, and the demo accounts share a documented password. Only the agent’s own tests cover the separation between companies, and nobody has tested a crash in the middle of a write.
 
@@ -185,6 +261,8 @@ Settings come from environment variables, all optional:
 | --- | --- |
 | Read what the agent was asked to build | [The brief](docs/brief.md) |
 | See every screen in both themes | [Screen tour](docs/tour.md) |
+| See what the agent saw during its own test | [The agent’s screenshots](docs/agent-screenshots.md) |
+| Get the code exactly as delivered | [The `as-delivered` release](https://github.com/Abdulali97/atlas/releases/tag/as-delivered) |
 | Follow a request through the server | [Architecture](docs/architecture.md) |
 | Look up a table and the rules it enforces | [Data model](docs/data-model.md) |
 | Call the API | [API guide](docs/api.md) · [OpenAPI](docs/openapi.yaml) |
@@ -193,6 +271,10 @@ Settings come from environment variables, all optional:
 | Read the agent’s milestones and bug-fix log | [PROGRESS.md](PROGRESS.md) |
 | Read the whole experiment | [How far can a local coding agent go on an RX 9070 XT?](https://abdulali.dev/blog/local-ai-coding-models-16gb-gpu/) |
 
-The agent wrote the code, the tests, `PROGRESS.md` and the other documents in `docs/` during the session. This README, the brief, the screen tour, the screenshots and the test workflow were added afterwards with AI assistance, without changing the application. The agent’s own README is at [the delivered commit](https://github.com/Abdulali97/atlas/tree/2abaac4b64a7dced3173f0c414e6768ff8c21220).
+## License
 
-<p align="center"><sub>An experiment in local AI, not production software.</sub></p>
+[MIT](LICENSE). The code is machine-generated and comes without warranty, so read the [known issues](#known-issues) before reusing any of it.
+
+The agent wrote the application, the tests, `PROGRESS.md` and the technical documents in `docs/` during the session. This README, the brief, the screen tour, the screenshots, the figures, the license and the test workflow were added afterwards with AI assistance, without changing the application. The agent’s own README is at the [`as-delivered`](https://github.com/Abdulali97/atlas/tree/as-delivered) tag.
+
+<p align="center"><sub>A research test of a local AI model, not production software.</sub></p>

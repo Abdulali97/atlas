@@ -1,6 +1,6 @@
 # A tour of ATLAS
 
-These are captures of ATLAS running on freshly seeded demo data, at 1440 × 900 in Chrome, signed in as the Acme Facilities administrator. Each image follows your GitHub theme. The links under it open either version at full size.
+These are captures of ATLAS running on freshly seeded demo data, at 1440 × 900 in Chrome, signed in as the Acme Facilities administrator. Each image follows your GitHub theme. The links under it open either version at full size. The agent’s own screenshots from the session are [kept separately](agent-screenshots.md).
 
 [Overview](#overview) · [Incidents](#incidents) · [Work orders](#work-order-board) · [Engineers](#engineer-suggestions) · [Spare parts](#reserving-a-part) · [Equipment](#equipment-and-dependencies) · [Deadlines](#deadlines) · [Governance](#audit-log) · [Back to the README](../README.md)
 
